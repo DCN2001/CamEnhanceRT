@@ -1,8 +1,9 @@
 import cv2
 from lens_corrector import LensCorrector
-from color_light_process import *  
+from color_light import *  
+from sharpen import Guided_Sharpener    
 
-def process_frame(frame, corrector, moire_reducer, smoother):
+def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
     # Correction
     frame = corrector.process(frame)
     # Moire reduceer
@@ -17,12 +18,14 @@ def process_frame(frame, corrector, moire_reducer, smoother):
     frame = apply_y_gain(frame, y_smooth, gain_cap=Y_GAIN_CAP)
     # Tone map
     frame = tone_map_y_filmic(frame, strength=TM_FILMIC_STRENGTH)
+    #L-channel guided sharpening
+    frame = sharpener.process(frame)
     return frame
 
 
 #---------------------------------------------------------------------------------------------------------------------------------
 def main():
-    cap = cv2.VideoCapture(0) # check cam index
+    cap = cv2.VideoCapture(1) # check cam index
     if not cap.isOpened():
         print("無法開啟攝影機")
         return
@@ -48,14 +51,14 @@ def main():
         )
     #init gain smoother
     smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
-
-    print("按 'q' 離開")
+    #init sharpener
+    sharpener = Guided_Sharpener()
 
     while True:
         ret, frame = cap.read()
         if not ret: break
 
-        processed_frame = process_frame(frame, corrector, moire_reducer, smoother)
+        processed_frame = process_frame(frame, corrector, moire_reducer, smoother, sharpener)
 
         cv2.imshow('Original', frame)
         cv2.imshow('Processed', processed_frame)
@@ -65,9 +68,6 @@ def main():
 
     cap.release()
     cv2.destroyAllWindows()
-
-
-
 
 if __name__ == "__main__":
     main()
