@@ -1,8 +1,7 @@
 import cv2
 from lens_corrector import LensCorrector
 from color_light import *  
-from sharpen import Guided_Sharpener    
-
+from sharpen import UnsharpMask_Sharpener
 def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
     # Correction
     frame = corrector.process(frame)
@@ -18,7 +17,9 @@ def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
     frame = apply_y_gain(frame, y_smooth, gain_cap=Y_GAIN_CAP)
     # Tone map
     frame = tone_map_y_filmic(frame, strength=TM_FILMIC_STRENGTH)
-    #L-channel guided sharpening
+    #Smoothing 
+    frame = cv2.bilateralFilter(frame, d=7, sigmaColor=20, sigmaSpace=10)
+    #Sharpening
     frame = sharpener.process(frame)
     return frame
 
@@ -52,7 +53,7 @@ def main():
     #init gain smoother
     smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
     #init sharpener
-    sharpener = Guided_Sharpener()
+    sharpener = UnsharpMask_Sharpener() 
 
     while True:
         ret, frame = cap.read()

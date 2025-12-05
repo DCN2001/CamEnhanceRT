@@ -1,13 +1,13 @@
 from main import process_frame
 from lens_corrector import LensCorrector
 from color_light import *  
-from sharpen import Guided_Sharpener 
+from sharpen import UnsharpMask_Sharpener
 import cv2
 import os 
 import numpy as np
 
 org_path = "D:\study_file\EE_DIP\Final\Samples\office_ori.png"
-save_path = "D:\study_file\EE_DIP\Final\Samples\office_after_sharpen.png"
+save_path = "D:\study_file\EE_DIP\Final\Samples\office_after_sharp.png"
 
 img = cv2.imread(org_path)
 h, w = img.shape[:2]    
@@ -29,8 +29,8 @@ moire_reducer = MoireReducerYCbCr(
 #init gain smoother
 smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
 #init sharpener
-sharpener = Guided_Sharpener()
-
+sharpener = UnsharpMask_Sharpener()
+# sharpener = NUM_Sharpener()
 
 processed = process_frame(img, corrector, moire_reducer, smoother, sharpener)
 cv2.imshow("Input", img)
