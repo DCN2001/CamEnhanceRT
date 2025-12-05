@@ -23,13 +23,13 @@ OUTPUT_AVI_FOLDER = "./output_avi"
 OUTPUT_FOURCC = "XVID"  # 可改 "MJPG"
 
 # brightness 目標
-TARGET_MEAN_Y = 115
+TARGET_MEAN_Y = 120
 
 #（WB/Brightness gain smoothing）
 SMOOTH_ALPHA = 0.95
 SMOOTH_MAX_STEP = 0.03
 WB_GAIN_CAP = (0.6, 1.8)
-Y_GAIN_CAP = (0.8, 1.15)
+Y_GAIN_CAP = (0.8, 1.4)
 
 # ====== Moire 波紋 reducer 參數 ======
 MOIRE_ENABLE_NOTCH = True
