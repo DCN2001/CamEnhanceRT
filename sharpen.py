@@ -5,38 +5,42 @@ import cv2
 import numpy as np
 
 class Guided_Sharpener:
-    def __init__(self, radius=8, amount=2.0):
+    def __init__(self, radius=10, amount=2, eps=1e-2):
         self.radius = radius
-        self.eps = 1e-4
         self.amount = amount
-        
-    def _sharpen_gray(self, gray_u8: np.ndarray) -> np.ndarray:
+        self.eps = eps
+    
+    def _sharpen_gray(self, gray_u8):
+        gray_u8 = np.clip(gray_u8, 0, 255).astype(np.uint8)
         gray = gray_u8.astype(np.float32)
 
+        # Pre-smooth for noise
+        gray_s = cv2.bilateralFilter(gray, d=5, sigmaColor=20, sigmaSpace=5)
+
         base = cv2.ximgproc.guidedFilter(
-            guide=gray,  
-            src=gray,
+            guide=gray_s,
+            src=gray_s,
             radius=self.radius,
             eps=self.eps
         )
 
+        base = np.nan_to_num(base, nan=0.0, posinf=255.0, neginf=0.0)
+
         detail = gray - base
         sharp = gray + self.amount * detail
 
-        sharp = np.clip(sharp, 0, 255).astype(np.uint8)
-        return sharp
+        return np.clip(sharp, 0, 255).astype(np.uint8)
 
-    def process(self, frame: np.ndarray) -> np.ndarray:
-        if frame.ndim == 2:  
+    def process(self, frame):
+        if frame.ndim == 2:
             return self._sharpen_gray(frame)
 
-        if frame.ndim == 3 and frame.shape[2] == 3:
-            lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
-            L, a, b = cv2.split(lab)
+        # LAB sharpening (recommended)
+        lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+        L, a, b = cv2.split(lab)
 
-            L_sharp = self._sharpen_gray(L)
+        L_sharp = self._sharpen_gray(L)
 
-            lab_sharp = cv2.merge([L_sharp, a, b])
-            bgr_sharp = cv2.cvtColor(lab_sharp, cv2.COLOR_LAB2BGR)
-            return bgr_sharp
-        return frame
+        lab_sharp = cv2.merge([L_sharp, a, b])
+        return cv2.cvtColor(lab_sharp, cv2.COLOR_LAB2BGR)
+

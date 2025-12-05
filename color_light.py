@@ -304,29 +304,29 @@ class MoireReducerYCbCr:
 # =========================
 #  處理順序：moire -> WB -> brightness -> tone mapping
 # =========================
-def process_frame(frame_bgr, moire_reducer, smoother):
-    img = frame_bgr
+# def process_frame(frame_bgr, moire_reducer, smoother):
+#     img = frame_bgr
 
-    if ENABLE_MOIRE_REDUCTION and moire_reducer is not None:
-        img = moire_reducer(img)
+#     if ENABLE_MOIRE_REDUCTION and moire_reducer is not None:
+#         img = moire_reducer(img)
 
-    if ENABLE_WB and smoother is not None:
-        wb_raw = compute_grayworld_gains(img)
-        wb_smooth = smoother.update_wb(wb_raw)
-        img = apply_channel_gains(img, wb_smooth, gain_cap=WB_GAIN_CAP)
+#     if ENABLE_WB and smoother is not None:
+#         wb_raw = compute_grayworld_gains(img)
+#         wb_smooth = smoother.update_wb(wb_raw)
+#         img = apply_channel_gains(img, wb_smooth, gain_cap=WB_GAIN_CAP)
 
-    if ENABLE_BRIGHTNESS and smoother is not None:
-        y_raw = compute_y_gain(img, target_mean_y=TARGET_MEAN_Y)
-        y_smooth = smoother.update_y(y_raw)
-        img = apply_y_gain(img, y_smooth, gain_cap=Y_GAIN_CAP)
+#     if ENABLE_BRIGHTNESS and smoother is not None:
+#         y_raw = compute_y_gain(img, target_mean_y=TARGET_MEAN_Y)
+#         y_smooth = smoother.update_y(y_raw)
+#         img = apply_y_gain(img, y_smooth, gain_cap=Y_GAIN_CAP)
 
-    if ENABLE_TONEMAP:
-        if TONEMAP_METHOD == "clahe":
-            img = tone_map_y_clahe(img, clip_limit=TM_CLAHE_CLIP, tile_grid_size=TM_CLAHE_TILE)
-        elif TONEMAP_METHOD == "filmic":
-            img = tone_map_y_filmic(img, strength=TM_FILMIC_STRENGTH)
+#     if ENABLE_TONEMAP:
+#         if TONEMAP_METHOD == "clahe":
+#             img = tone_map_y_clahe(img, clip_limit=TM_CLAHE_CLIP, tile_grid_size=TM_CLAHE_TILE)
+#         elif TONEMAP_METHOD == "filmic":
+#             img = tone_map_y_filmic(img, strength=TM_FILMIC_STRENGTH)
 
-    return img
+#     return img
 
 
 # =========================

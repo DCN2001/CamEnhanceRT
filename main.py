@@ -25,7 +25,7 @@ def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
 
 #---------------------------------------------------------------------------------------------------------------------------------
 def main():
-    cap = cv2.VideoCapture(1) # check cam index
+    cap = cv2.VideoCapture(0) # check cam index
     if not cap.isOpened():
         print("無法開啟攝影機")
         return
