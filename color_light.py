@@ -23,13 +23,13 @@ OUTPUT_AVI_FOLDER = "./output_avi"
 OUTPUT_FOURCC = "XVID"  # 可改 "MJPG"
 
 # brightness 目標
-TARGET_MEAN_Y = 130
+TARGET_MEAN_Y = 115
 
 #（WB/Brightness gain smoothing）
 SMOOTH_ALPHA = 0.95
 SMOOTH_MAX_STEP = 0.03
 WB_GAIN_CAP = (0.6, 1.8)
-Y_GAIN_CAP = (0.8, 1.4)
+Y_GAIN_CAP = (0.8, 1.15)
 
 # ====== Moire 波紋 reducer 參數 ======
 MOIRE_ENABLE_NOTCH = True
@@ -46,11 +46,10 @@ CHROMA_BLEND = 0.7              # 0.6~0.8
 
 # ====== Tone mapping 設定（只動Y）======
 TONEMAP_METHOD = "filmic"
-TM_FILMIC_STRENGTH = 0.75  # 0.65~0.85
+TM_FILMIC_STRENGTH = 0.65  # 0.65~0.85
 
 TM_CLAHE_CLIP = 1.6             # 1.2~2.0
 TM_CLAHE_TILE = (8, 8)
-TM_FILMIC_STRENGTH = 0.85       # 0~1
 
 
 # =========================
@@ -122,12 +121,15 @@ def apply_channel_gains(img_bgr, gains_bgr, gain_cap=(0.6, 1.8)):
 # =========================
 #  Brightness：轉YCbCr，只動 Y
 # =========================
-def compute_y_gain(img_bgr, target_mean_y=130):
-    y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)[:, :, 0]
-    cur = max(float(np.mean(y)), 1.0)
-    return float(target_mean_y / cur)
-
-def apply_y_gain(img_bgr, y_gain, gain_cap=(0.8, 1.4)):
+def compute_y_gain(img_bgr, target_mean_y=TARGET_MEAN_Y, p=60):
+    #y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)[:, :, 0]
+    #cur = max(float(np.mean(y)), 1.0)
+    #return float(target_mean_y / cur)
+    y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)[:, :, 0].astype(np.float32)
+    ref = np.percentile(y, p)  
+    ref = max(ref, 1.0)
+    return float(target_mean_y / ref)
+def apply_y_gain(img_bgr, y_gain, gain_cap=Y_GAIN_CAP):
     y_gain = float(np.clip(y_gain, gain_cap[0], gain_cap[1]))
     ycrcb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
     y = ycrcb[:, :, 0].astype(np.float32) * y_gain
