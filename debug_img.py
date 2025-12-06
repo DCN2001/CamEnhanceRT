@@ -1,13 +1,13 @@
 from main import process_frame
 from lens_corrector import LensCorrector
-from color_light import *  
+from color_light_v2 import *  
 from sharpen import UnsharpMask_Sharpener
 import cv2
 import os 
 import numpy as np
 
 org_path = "D:\study_file\EE_DIP\Final\Samples\office_ori.png"
-save_path = "D:\study_file\EE_DIP\Final\Samples\office_after_sharp.png"
+save_path = "D:\study_file\EE_DIP\Final\Samples\office_after_sharp_v2.png"
 
 img = cv2.imread(org_path)
 h, w = img.shape[:2]    

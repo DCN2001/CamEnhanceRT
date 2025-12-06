@@ -57,11 +57,6 @@ class NUM_Sharpener:
         return (e - 1.0) / (e + 1.0 + 1e-12)
 
     def _edge_preserving_root(self, x):
-        """
-        近似 hmfm_v33 的 edge-preserving root filtering：
-        這裡用多次 medianBlur 迭代來逼近，效能與穩定度比較好。
-        x: float32, HxW, [-1,1]
-        """
         yk = x.astype(np.float32).copy()
         last = yk
         for _ in range(self.iter_num):
@@ -79,11 +74,6 @@ class NUM_Sharpener:
         return last
 
     def process(self, frame_bgr: np.ndarray) -> np.ndarray:
-        """
-        輸入：frame_bgr  (uint8, BGR)
-        輸出：強化後影像 (uint8, BGR)
-        """
-
         if frame_bgr.ndim == 2:  # 灰階也先轉成 BGR 三通道處理
             frame_bgr = cv2.cvtColor(frame_bgr, cv2.COLOR_GRAY2BGR)
 

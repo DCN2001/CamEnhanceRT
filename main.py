@@ -1,7 +1,8 @@
 import cv2
 from lens_corrector import LensCorrector
-from color_light import *  
+from color_light_v2 import *  
 from sharpen import UnsharpMask_Sharpener
+
 def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
     # Correction
     frame = corrector.process(frame)
@@ -22,7 +23,6 @@ def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
     #Sharpening
     frame = sharpener.process(frame)
     return frame
-
 
 #---------------------------------------------------------------------------------------------------------------------------------
 def main():
