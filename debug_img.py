@@ -1,13 +1,16 @@
 from main import process_frame
 from lens_corrector import LensCorrector
-from color_light_v2 import *  
+from white_balance import *
+from brightness import BrightnessCorrector
 from sharpen import UnsharpMask_Sharpener
+from denoise import GuidedFilterSmoother
 import cv2
-import os 
+import os
 import numpy as np
 
-org_path = "D:\study_file\EE_DIP\Final\Samples\office_ori.png"
-save_path = "D:\study_file\EE_DIP\Final\Samples\office_after_sharp_v2.png"
+
+org_path = "/home/dcn2001/DIP/samples/red_jacket.png"
+save_path = "/home/dcn2001/DIP/samples/red_jacket_processed_v2.png"
 
 img = cv2.imread(org_path)
 h, w = img.shape[:2]    
@@ -28,13 +31,12 @@ moire_reducer = MoireReducerYCbCr(
     )
 #init gain smoother
 smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
+#init brightness corrector
+brightness_corrector = BrightnessCorrector()
 #init sharpener
 sharpener = UnsharpMask_Sharpener()
-# sharpener = NUM_Sharpener()
+#init edge-aware smoother
+edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
 
-processed = process_frame(img, corrector, moire_reducer, smoother, sharpener)
-cv2.imshow("Input", img)
-cv2.imshow("Processed", processed)
+processed = process_frame(img, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother)
 cv2.imwrite(save_path, processed)
-cv2.waitKey(0)
-cv2.destroyAllWindows()

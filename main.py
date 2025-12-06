@@ -1,11 +1,17 @@
 import cv2
 from lens_corrector import LensCorrector
-from color_light_v2 import *  
+from white_balance import *
+from brightness import BrightnessCorrector
 from sharpen import UnsharpMask_Sharpener
+from denoise import GuidedFilterSmoother
 
-def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
+
+def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
     # Correction
     frame = corrector.process(frame)
+    # Edge-aware smoothing (guided filter keeps edges sharp while reducing noise)
+    if edge_smoother is not None:
+        frame = edge_smoother.process(frame)
     # Moire reduceer
     frame = moire_reducer(frame)
     # White balance
@@ -13,14 +19,10 @@ def process_frame(frame, corrector, moire_reducer, smoother, sharpener):
     wb_smooth = smoother.update_wb(wb_raw)
     frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
-    y_raw = compute_y_gain(frame, target_mean_y=TARGET_MEAN_Y)
-    y_smooth = smoother.update_y(y_raw)
-    frame = apply_y_gain(frame, y_smooth, gain_cap=Y_GAIN_CAP)
-    # Tone map
-    frame = tone_map_y_filmic(frame, strength=TM_FILMIC_STRENGTH)
-    #Smoothing 
-    frame = cv2.bilateralFilter(frame, d=7, sigmaColor=20, sigmaSpace=10)
-    #Sharpening
+    frame = brightness_corrector.process(frame)
+    # Denoise
+    # frame = cv2.bilateralFilter(frame, d=7, sigmaColor=20, sigmaSpace=10)
+    # Sharpening
     frame = sharpener.process(frame)
     return frame
 
@@ -52,14 +54,27 @@ def main():
         )
     #init gain smoother
     smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
+    #init brightness corrector
+    brightness_corrector = BrightnessCorrector()
     #init sharpener
     sharpener = UnsharpMask_Sharpener() 
+
+    # init edge-aware smoother
+    edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
 
     while True:
         ret, frame = cap.read()
         if not ret: break
 
-        processed_frame = process_frame(frame, corrector, moire_reducer, smoother, sharpener)
+        processed_frame = process_frame(
+            frame,
+            corrector,
+            moire_reducer,
+            brightness_corrector,
+            smoother,
+            sharpener,
+            edge_smoother,
+        )
 
         cv2.imshow('Original', frame)
         cv2.imshow('Processed', processed_frame)
