@@ -23,7 +23,7 @@ OUTPUT_AVI_FOLDER = "./output_avi"
 OUTPUT_FOURCC = "XVID"  # 可改 "MJPG"
 
 # brightness 目標
-TARGET_MEAN_Y = 120
+TARGET_MEAN_Y = 115
 
 #（WB/Brightness gain smoothing）
 SMOOTH_ALPHA = 0.95
@@ -97,13 +97,45 @@ class GainSmoother:
 # =========================
 #  白平衡：gray-world
 # =========================
-def compute_grayworld_gains(img_bgr):
+
+def compute_grayworld_gains(img_bgr,
+                            order=1,          
+                            p=6,              
+                            sigma=1.5,        
+                            exclude_sat=True  
+                           ):
+
     img = img_bgr.astype(np.float32)
-    b, g, r = cv2.split(img)
-    mean_b, mean_g, mean_r = np.mean(b), np.mean(g), np.mean(r)
-    mean_gray = (mean_b + mean_g + mean_r) / 3.0
-    mean_b = max(mean_b, 1.0); mean_g = max(mean_g, 1.0); mean_r = max(mean_r, 1.0)
-    return [mean_gray / mean_b, mean_gray / mean_g, mean_gray / mean_r]
+
+    if sigma and sigma > 0:
+        img = cv2.GaussianBlur(img, (0, 0), sigmaX=sigma, sigmaY=sigma)
+
+    if order == 1:
+        gx = cv2.Sobel(img, cv2.CV_32F, 1, 0, ksize=3)
+        gy = cv2.Sobel(img, cv2.CV_32F, 0, 1, ksize=3)
+        grad = np.sqrt(gx * gx + gy * gy)  
+    elif order == 2:
+        gxx = cv2.Sobel(img, cv2.CV_32F, 2, 0, ksize=3)
+        gyy = cv2.Sobel(img, cv2.CV_32F, 0, 2, ksize=3)
+        grad = np.sqrt(gxx * gxx + gyy * gyy)
+    else:
+        raise ValueError("order must be 1 or 2")
+
+    if exclude_sat:
+        y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)[:, :, 0].astype(np.float32)
+        mask = (y < 245).astype(np.float32)  
+        grad = grad * mask[:, :, None]
+
+    eps = 1e-6
+    g = np.maximum(grad, 0.0)
+    gp = np.power(g + eps, p)
+    Ec = np.power(np.mean(gp, axis=(0, 1)) + eps, 1.0 / p)  
+
+    meanE = float(np.mean(Ec))
+    gains = meanE / (Ec + eps)  
+
+    return gains.tolist()
+
 
 def apply_channel_gains(img_bgr, gains_bgr, gain_cap=(0.6, 1.8)):
     gb, gg, gr = gains_bgr
@@ -460,7 +492,3 @@ def main():
                 print("程式退出。")
                 cv2.destroyAllWindows()
                 return
-
-#--------------------------------------------------------------------------------------
-# # if __name__ == "__main__":
-#     main()

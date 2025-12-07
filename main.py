@@ -1,9 +1,9 @@
 import cv2
 from lens_corrector import LensCorrector
-from white_balance import *
 from brightness import BrightnessCorrector
 from sharpen import UnsharpMask_Sharpener
 from denoise import GuidedFilterSmoother
+from color_light import *
 
 
 def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):

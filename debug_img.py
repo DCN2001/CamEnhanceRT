@@ -1,9 +1,9 @@
 from main import process_frame
 from lens_corrector import LensCorrector
-from white_balance import *
 from brightness import BrightnessCorrector
 from sharpen import UnsharpMask_Sharpener
 from denoise import GuidedFilterSmoother
+from color_light import *
 import cv2
 import os
 import numpy as np
