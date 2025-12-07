@@ -3,12 +3,6 @@ import numpy as np
 
 
 class GuidedFilterSmoother:
-    """
-    Edge-aware smoother using the guided filter for real-time denoising.
-    Each color channel is filtered with the same luminance guidance so edges
-    stay crisp while suppressing noise.
-    """
-
     def __init__(self, radius=6, eps=1e-3, guidance_mode="luma"):
         self.radius = int(max(1, radius))
         self.eps = float(max(1e-6, eps))

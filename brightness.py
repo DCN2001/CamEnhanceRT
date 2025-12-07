@@ -13,11 +13,6 @@ class BrightnessCorrector:
                                      tileGridSize=clahe_grid)
 
     def process(self, frame):
-        """
-        frame: BGR uint8
-        return: brightness-corrected BGR uint8
-        """
-
         img = frame.astype(np.uint8)
 
         # ---- 1. BGR → LAB ----
