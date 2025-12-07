@@ -9,9 +9,8 @@ from color_light import *
 def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
     # Correction
     frame = corrector.process(frame)
-    # Edge-aware smoothing (guided filter keeps edges sharp while reducing noise)
-    if edge_smoother is not None:
-        frame = edge_smoother.process(frame)
+    # Edge-aware smoothing 
+    frame = edge_smoother.process(frame)
     # Moire reduceer
     frame = moire_reducer(frame)
     # White balance
@@ -20,8 +19,6 @@ def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoothe
     frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
     frame = brightness_corrector.process(frame)
-    # Denoise
-    # frame = cv2.bilateralFilter(frame, d=7, sigmaColor=20, sigmaSpace=10)
     # Sharpening
     frame = sharpener.process(frame)
     return frame
@@ -58,7 +55,6 @@ def main():
     brightness_corrector = BrightnessCorrector()
     #init sharpener
     sharpener = UnsharpMask_Sharpener() 
-
     # init edge-aware smoother
     edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
 

@@ -9,8 +9,8 @@ import os
 import numpy as np
 
 
-org_path = "/home/dcn2001/DIP/samples/red_jacket.png"
-save_path = "/home/dcn2001/DIP/samples/red_jacket_processed_v2.png"
+org_path = "/home/dcn2001/DIP/samples/view.png"
+save_path = "/home/dcn2001/DIP/samples/view_ed1.png"
 
 img = cv2.imread(org_path)
 h, w = img.shape[:2]    
