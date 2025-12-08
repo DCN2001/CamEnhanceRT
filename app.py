@@ -65,8 +65,8 @@ def _pctl_fast(a: np.ndarray, q: float) -> float:
 
 class StabilizerOnline:
     """
-    給「已做完 distortion correction」的 frame，輸出 stabilized frame。
-    - auto_disp：用最近的 motion 自動估 disp_thresh（10~20），計算很輕量
+    輸入已做完 distortion correction 的 frame，輸出 stabilized frame。
+    - auto_disp：用最近的 motion 自動估 disp_thresh（10~25）
     - no_crop=True：用 fix_border 填邊，不改解析度
     """
     def __init__(self, ema_alpha=0.2, max_features=800,
@@ -177,3 +177,4 @@ class StabilizerOnline:
 
         self.prev = frame_corrected
         return stable
+
