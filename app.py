@@ -52,7 +52,7 @@ def _estimate_affine(det_name, detector, prev_bgr, curr_bgr):
     return None if M is None else M.astype(np.float32)
 
 
-def fix_border(frame, scale=1.03):
+def fix_border(frame, scale=1.1):
     h, w = frame.shape[:2]
     T = cv2.getRotationMatrix2D((w / 2, h / 2), 0, scale)
     return cv2.warpAffine(frame, T, (w, h), borderMode=cv2.BORDER_REFLECT101)
@@ -70,7 +70,7 @@ class StabilizerOnline:
     - no_crop=True：用 fix_border 填邊，不改解析度
     """
     def __init__(self, ema_alpha=0.2, max_features=800,
-                 auto_disp=True, disp_range=(3, 20),
+                 auto_disp=True, disp_range=(10, 25),
                  no_crop=True, border_scale=1.03,
                  keep_motion_window=60):
         self.ema = float(ema_alpha)
@@ -140,7 +140,7 @@ class StabilizerOnline:
         self.y += dy
         self.th += dth
 
-        # EMA 平滑 path（即時、低成本）
+        # EMA 平滑 path
         a = self.ema
         self.sx = (1 - a) * self.sx + a * self.x
         self.sy = (1 - a) * self.sy + a * self.y
@@ -160,8 +160,14 @@ class StabilizerOnline:
         m[1, 2] = cy
 
         stable = cv2.warpAffine(frame_corrected, m, (self.W, self.H),
-                                flags=cv2.INTER_LINEAR,
-                                borderMode=cv2.BORDER_REFLECT101)
+                        flags=cv2.INTER_LINEAR,
+                        borderMode=cv2.BORDER_REFLECT101)
+
+        #  裁切掉邊緣鏡像，再縮放回原大小（輸出尺寸不變）
+        d = int(np.clip(getattr(self, "disp_thresh", 15), 5, 25))
+        if 2*d < self.W and 2*d < self.H:
+            cropped = stable[d:self.H - d, d:self.W - d]
+            stable = cv2.resize(cropped, (self.W, self.H), interpolation=cv2.INTER_LINEAR)
 
         if self.no_crop:
             stable = fix_border(stable, scale=self.border_scale)
