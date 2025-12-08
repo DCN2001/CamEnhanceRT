@@ -9,8 +9,8 @@ import os
 import numpy as np
 
 
-org_path = "/home/dcn2001/DIP/samples/view.png"
-save_path = "/home/dcn2001/DIP/samples/view_ed1.png"
+org_path = "/home/dcn2001/DIP/samples/jacket.png"
+save_path = "/home/dcn2001/DIP/samples/jacket_ed1.png"
 
 img = cv2.imread(org_path)
 h, w = img.shape[:2]    
@@ -36,7 +36,7 @@ brightness_corrector = BrightnessCorrector()
 #init sharpener
 sharpener = UnsharpMask_Sharpener()
 #init edge-aware smoother
-edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
+edge_smoother = GuidedFilterSmoother()
 
 processed = process_frame(img, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother)
 cv2.imwrite(save_path, processed)

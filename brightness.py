@@ -3,10 +3,10 @@ import numpy as np
 
 class BrightnessCorrector:
     def __init__(self,
-                 highlight_thresh=0.65,
-                 compress_ratio=0.35,
-                 clahe_clip=2.5,
-                 clahe_grid=(8, 8)):
+                 highlight_thresh=0.75,
+                 compress_ratio=0.5,
+                 clahe_clip=1.2,
+                 clahe_grid=(4, 4)):
         self.highlight_thresh = highlight_thresh
         self.compress_ratio = compress_ratio
         self.clahe = cv2.createCLAHE(clipLimit=clahe_clip,

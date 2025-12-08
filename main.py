@@ -56,7 +56,7 @@ def main():
     #init sharpener
     sharpener = UnsharpMask_Sharpener() 
     # init edge-aware smoother
-    edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
+    edge_smoother = GuidedFilterSmoother()
 
     while True:
         ret, frame = cap.read()
@@ -69,7 +69,7 @@ def main():
             brightness_corrector,
             smoother,
             sharpener,
-            edge_smoother,
+            edge_smoother
         )
 
         cv2.imshow('Original', frame)

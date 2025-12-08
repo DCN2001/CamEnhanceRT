@@ -3,7 +3,7 @@ import numpy as np
 
 
 class GuidedFilterSmoother:
-    def __init__(self, radius=6, eps=1e-3, guidance_mode="luma"):
+    def __init__(self, radius=5, eps=1e-3, guidance_mode="luma"):
         self.radius = int(max(1, radius))
         self.eps = float(max(1e-6, eps))
         self.guidance_mode = guidance_mode
