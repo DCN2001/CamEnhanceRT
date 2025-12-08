@@ -10,7 +10,7 @@ from app import StabilizerOnline
 def process_frame(frame, corrector, stabilizer, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
     # distortion
     frame = corrector.process(frame)
-    # stabilize（插這裡，符合 distortion -> stabilize -> smooth）
+    # stabilize
     frame = stabilizer.process(frame)
     # smooth
     frame = edge_smoother.process(frame)
@@ -91,3 +91,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
