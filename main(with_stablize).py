@@ -8,21 +8,23 @@ from app import StabilizerOnline
 
 
 def process_frame(frame, corrector, stabilizer, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
-    # distortion
+    # Correction
     frame = corrector.process(frame)
     # stabilize
     frame = stabilizer.process(frame)
-    # smooth
+    # Edge-aware smoothing 
     frame = edge_smoother.process(frame)
-    # moire / WB / brightness / sharpen 原樣
+    # Moire reduceer
     frame = moire_reducer(frame)
+    # White balance
     wb_raw = compute_grayworld_gains(frame)
     wb_smooth = smoother.update_wb(wb_raw)
     frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
+    # Brightness
     frame = brightness_corrector.process(frame)
+    # Sharpening
     frame = sharpener.process(frame)
     return frame
-
 
 #---------------------------------------------------------------------------------------------------------------------------------
 def main():
@@ -57,7 +59,7 @@ def main():
     #init sharpener
     sharpener = UnsharpMask_Sharpener() 
     # init edge-aware smoother
-    edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
+    edge_smoother = GuidedFilterSmoother()
     stabilizer = StabilizerOnline(
         ema_alpha=0.2,
         auto_disp=True, disp_range=(5, 25),
@@ -76,9 +78,8 @@ def main():
             brightness_corrector,
             smoother,
             sharpener,
-            edge_smoother,
+            edge_smoother
         )
-
 
         cv2.imshow('Original', frame)
         cv2.imshow('Processed', processed_frame)
@@ -91,4 +92,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
