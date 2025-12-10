@@ -12,7 +12,7 @@ except Exception:
 '''
 可一次處理資料夾內所有mp4格式影片並輸出
 執行指令(path要改):
-python deshake_batch.py --input_dir "C:\Users\ASUS\Downloads\DIP_finnal\input" `
+python stablize_v4.py --input_dir "C:\Users\ASUS\Downloads\DIP_finnal\input" `
   --pattern "*.mp4" `
   --regex "^raw_video_\d+\.mp4$" `
   --output_dir "C:\Users\ASUS\Downloads\DIP_final\output" `
@@ -366,6 +366,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
