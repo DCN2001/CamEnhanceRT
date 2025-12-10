@@ -35,7 +35,7 @@ def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoothe
     wb_smooth = smoother.update_wb(wb_raw)
     frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
-    frame = brightness_corrector.process(frame)
+    # frame = brightness_corrector.process(frame)
     # Sharpening
     frame = sharpener.process(frame)
     return frame
