@@ -5,6 +5,11 @@ from sharpen import UnsharpMask_Sharpener
 from denoise import GuidedFilterSmoother
 from color_light import *
 
+OUTPUT_raw_FOLDER = "raw_opencv_data"
+os.makedirs(OUTPUT_raw_FOLDER, exist_ok=True)
+OUTPUT_FOLDER = "photo"
+os.makedirs(OUTPUT_FOLDER, exist_ok=True)
+
 
 def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
     # Correction
@@ -74,8 +79,22 @@ def main():
 
         cv2.imshow('Original', frame)
         cv2.imshow('Processed', processed_frame)
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord('s'):
+            timestamp = int(time.time())
+            image_filename = os.path.join(OUTPUT_FOLDER, f"photo_{timestamp}_ori.png")
+            # Save as PNG with default compression
+            cv2.imwrite(image_filename, frame)
+            print(f"已儲存: {image_filename} (格式: .png)")
+            ######################        
+            #去除barrel effect
+            #corrected_frame = corrector.process(frame)
+            ######################      
+            image_filename = os.path.join(OUTPUT_FOLDER, f"photo_{timestamp}.png")
 
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+            cv2.imwrite(image_filename, processed_frame)
+            print(f"已儲存: {image_filename} (格式: .png)")
+        elif key == ord('q'):
             break
 
     cap.release()
