@@ -5,6 +5,7 @@ import threading
 import queue
 import time
 import numpy as np
+import collections
 
 from ECCV.RIFE_HDv3 import Model
 # 影像強化模組
@@ -35,7 +36,7 @@ def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoothe
     wb_smooth = smoother.update_wb(wb_raw)
     frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
-    # frame = brightness_corrector.process(frame)
+    #frame = brightness_corrector.process(frame)
     # Sharpening
     frame = sharpener.process(frame)
     return frame
@@ -147,9 +148,6 @@ def interpolation_thread():
 
         # RIFE Inference
         # 1. Pre-process: Numpy(BGR) -> Tensor(0-1)
-        
-        #img1 = cv2.cvtColor(prev_frame, cv2.COLOR_BGR2RGB)
-        #img2 = cv2.cvtColor(curr_frame, cv2.COLOR_BGR2RGB)
 
         t1 = torch.from_numpy(prev_frame.transpose(2,0,1)).float().unsqueeze(0).to(device) / 255.
         t2 = torch.from_numpy(curr_frame.transpose(2,0,1)).float().unsqueeze(0).to(device) / 255.
@@ -193,7 +191,16 @@ def interpolation_thread():
 # ==========================================
 def main():
     global stop_flag
-    
+
+    while True:
+        cap = cv2.VideoCapture(0)
+        if not cap.isOpened():
+            print("[Error] Camera not found!")
+            time.sleep(1)
+        else:
+            break
+
+
     # 1. 啟動子執行緒
     threads = [
         threading.Thread(target=capture_thread, daemon=True),
@@ -203,59 +210,100 @@ def main():
     for t in threads:
         t.start()
 
+    # 2. 初始化 Pygame
     pygame.init()
     
-    # 等待第一張圖來設定視窗大小
-    print("Waiting for first frame to init display...")
-    # 從 Queue 拿出來的是一個 List: [frame_1, frame_2]
+    print("Waiting for first frame...")
     first_packet = disp_queue.get() 
-    
-    # 取第一張圖來設定視窗大小
     first_frame = first_packet[0] 
     h, w_total, _ = first_frame.shape
     
     win = pygame.display.set_mode((w_total, h))
-    pygame.display.set_caption("Real-time RIFE: Original (Left) | Interpolated (Right)")
+    pygame.display.set_caption("Adaptive Pacing RIFE")
     clock = pygame.time.Clock()
 
-    print("Display Loop Started.")
+    # ==========================================
+    # 幀率平滑控制變數
+    # ==========================================
+    current_packet = first_packet # 當前持有的一組 [Frame A, Frame B]
+    packet_idx = 0                # 目前播到這組的第幾張 (0 或 1)
     
-    # 暫存上一張畫面，如果 Queue 空了就顯示舊的，避免閃爍
-    current_surface = pygame.surfarray.make_surface(first_frame.swapaxes(0,1))
-    current_packet = [] # 用來暫存當前的播放序列
+    last_packet_arrival_time = time.time() # 上一次從 Queue 拿到資料的時間
+    last_frame_switch_time = time.time()   # 上一次畫面切換的時間
+    
+    # 用來計算移動平均的 Buffer (存最近 5 次的間隔)
+    arrival_intervals = collections.deque(maxlen=5) 
+    
+    # 預設每張圖停留時間 (假設 GPU 跑 30fps = 33ms 一組, 每張圖停留 16.5ms)
+    estimated_frame_duration = 0.0165 
+
+    # 用來顯示畫面的 Surface
+    current_surface = pygame.surfarray.make_surface(current_packet[0].swapaxes(0,1))
+
     try:
         while not stop_flag:
-            if not current_packet:
-                try:
-                    # list: [step1, step2]
-                    current_packet = disp_queue.get_nowait()
-                except queue.Empty:
-                    pass # Queue 空了就繼續用舊畫面或空轉
-        
-            # 如果有畫面
-            if current_packet:
-                # 拿出列表中的第一張
-                frame_data = current_packet.pop(0) 
+            now = time.time()
             
-                # 轉 Surface 並顯示
-                current_surface = pygame.surfarray.make_surface(frame_data.swapaxes(0,1))
-                win.blit(current_surface, (0, 0))
-                pygame.display.update()
+            # ==========================================
+            # 策略 1: 檢查是否有「更新」的 Packet
+            # 如果 Queue 有貨，代表 GPU 算好了，我們必須立刻跟上，不能因為 Delay 而產生延遲
+            # ==========================================
+            try:
+                # 嘗試拿新資料
+                new_packet = disp_queue.get_nowait()
+                
+                # --- 統計與計算平滑時間 ---
+                dt = now - last_packet_arrival_time
+                last_packet_arrival_time = now
+                
+                # 過濾極端值 (例如程式剛啟動 dt 會很大)
+                if dt < 1.0: 
+                    arrival_intervals.append(dt)
+                
+                # 計算平均生成間隔 (Inference Interval)
+                if len(arrival_intervals) > 0:
+                    avg_interval = sum(arrival_intervals) / len(arrival_intervals)
+                    # 我們一組有 2 張圖，所以每張圖顯示時間應為間隔的一半
+                    # 乘上 0.9 是一個「稍微快一點」的係數，避免緩衝區堆積
+                    estimated_frame_duration = (avg_interval / 2) * 0.9
+                
+                # --- 更新當前播放內容 ---
+                current_packet = new_packet
+                packet_idx = 0 # 重置為第一張 (Frame A)
+                
+                # 強制立即更新畫面 (減少延遲)
+                current_surface = pygame.surfarray.make_surface(current_packet[0].swapaxes(0,1))
+                last_frame_switch_time = now
+                
+            except queue.Empty:
+                # ==========================================
+                # 策略 2: Queue 沒貨，執行平滑播放邏輯
+                # 檢查是否該切換到同一組的第 2 張圖 (Mid Frame)
+                # ==========================================
+                if packet_idx == 0:
+                    # 如果距離上次更新已經過了「預估時間」
+                    if (now - last_frame_switch_time) >= estimated_frame_duration:
+                        # 切換到 Frame B (Mid)
+                        packet_idx = 1
+                        current_surface = pygame.surfarray.make_surface(current_packet[1].swapaxes(0,1))
+                        last_frame_switch_time = now
+                
+                # 如果 packet_idx == 1，代表這組播完了，
+                # 但 Queue 還是空的 (GPU 變慢了)，我們只能繼續顯示這張圖等待...
+                pass
 
-            # 繪圖
+            # ==========================================
+            # 繪圖與 Pygame 更新
+            # ==========================================
             win.blit(current_surface, (0, 0))
             pygame.display.update()
-            
-            # 控制更新率 (實際張數受限於 Inference )
-            clock.tick(120)
 
-            # 事件處理
+            # 避免 CPU 100% 空轉
+            clock.tick(200) 
+
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
+                if event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key == pygame.K_q):
                     stop_flag = True
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_q: # 按 Q 退出
-                        stop_flag = True
 
     except KeyboardInterrupt:
         stop_flag = True
