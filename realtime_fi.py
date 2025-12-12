@@ -25,12 +25,14 @@ disp_queue = queue.Queue(maxsize=2)  # 存放準備好顯示的影像List [(Orig
 stop_flag = False
 
 def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
-    # Correction
-    frame = corrector.process(frame)
+
     # Edge-aware smoothing 
     frame = edge_smoother.process(frame)
     # Moire reduceer
     frame = moire_reducer(frame)
+    
+    # Correction
+    frame = corrector.process(frame)
     # White balance
     wb_raw = compute_grayworld_gains(frame)
     wb_smooth = smoother.update_wb(wb_raw)
