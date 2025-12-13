@@ -1,199 +1,276 @@
 import cv2
 import torch
-import pygame
-import threading
-import queue
-import time
 import numpy as np
-import collections
+import time
+import sys
+import os
+from datetime import datetime
 
-from ECCV.RIFE_HDv3 import Model
 # 影像強化模組
+from ECCV.RIFE_HDv3 import Model
 from lens_corrector import LensCorrector
 from brightness import BrightnessCorrector
 from sharpen import UnsharpMask_Sharpener
 from denoise import GuidedFilterSmoother
 from color_light import *
-from app import StabilizerOnline
 
 # ==========================================
-# 全域設定與 Queue 定義
+# 設定參數
 # ==========================================
-proc_queue = queue.Queue(maxsize=2)  # 存放處理後 frame
-disp_queue = queue.Queue(maxsize=2)  # 存放準備好顯示的影像List [(Original + Original),(Original + Interpolated)]
+RECORD_SECONDS = 8
+RESOLUTION = (640, 480) # (W, H)
 
-stop_flag = False
 
-def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
+def save_raw_video(frames, fps, filename):
+    if not frames: return
+    h, w = frames[0].shape[:2]
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+    out = cv2.VideoWriter(filename, fourcc, fps, (w, h))
+    
+    print(f"   -> 正在儲存原始影片: {filename} ...", end="")
+    for f in frames:
+        out.write(f)
+    out.release()
+    print(" [完成]")
+
+def process_single_frame_enhance(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
 
     # Edge-aware smoothing 
     frame = edge_smoother.process(frame)
     # Moire reduceer
     frame = moire_reducer(frame)
-    
     # Correction
     frame = corrector.process(frame)
+
     # White balance
-    wb_raw = compute_grayworld_gains(frame)
-    wb_smooth = smoother.update_wb(wb_raw)
-    frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
+    #wb_raw = compute_grayworld_gains(frame)
+    #wb_smooth = smoother.update_wb(wb_raw)
+    #frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
     #frame = brightness_corrector.process(frame)
     # Sharpening
     frame = sharpener.process(frame)
+
     return frame
 
-
-
 # ==========================================
-# 1. Capture Thread: cap.read() and process_frame()
+# 1. 錄影階段
 # ==========================================
-def capture_thread():
+def capture_phase_interactive():
+    raw_frames = []
+    
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         print("[Error] Camera not found!")
-        global stop_flag
-        stop_flag = True
-        return
-    #----------------------
-    # init 影像強化
-    #----------------------
-    h, w = [480,640]
-    print(f"攝影機解析度: {w}x{h}")
-    #init lens_corrector
+        return [], 0
+
+    w, h = RESOLUTION
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
     corrector = LensCorrector(width=w, height=h)
-    #init moire reducer
-    moire_reducer = MoireReducerYCbCr(
-            enable_notch=MOIRE_ENABLE_NOTCH,
-            update_interval=MOIRE_UPDATE_INTERVAL,
-            keep_center_radius=MOIRE_KEEP_CENTER_RADIUS,
-            top_k=MOIRE_TOP_K,
-            notch_sigma=MOIRE_NOTCH_SIGMA,
-            peak_thresh_percentile=MOIRE_PEAK_THRESH_PERCENTILE,
-            chroma_blur_ksize=MOIRE_CHROMA_BLUR_KSIZE,
-            enable_chroma_blend=True,
-            chroma_blend=CHROMA_BLEND,
-        )
-    #init gain smoother
-    smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
-    #init brightness corrector
-    brightness_corrector = BrightnessCorrector()
-    #init sharpener
-    sharpener = UnsharpMask_Sharpener() 
-    # init edge-aware smoother
-    edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
-    print("[Thread 1] 影像強化 Init. OK")
-    #---------------------
-    #---------------------
+    actual_fps = cap.get(cv2.CAP_PROP_FPS)
+    if actual_fps == 0: actual_fps = 30
 
+    print("\n================================================")
+    print(f"[Phase 1] 攝影機就緒。等待指令...")
+    print("          [R] -> 開始錄影")
+    print("          [Q] -> 關閉程式")
+    print("================================================")
 
-    print("[Thread 1] Capture started.")
-    while not stop_flag:
+    recording = False
+    start_time = 0
+    frames_count = 0
+    
+    while True:
         ret, frame = cap.read()
         if not ret:
-            continue
+            break
+            
+        display_frame = corrector.process(frame.copy())
+        key = cv2.waitKey(1) & 0xFF
 
+        # --- Recording ---
+        if recording:
+            raw_frames.append(frame) 
+            frames_count += 1
+            
+            elapsed = time.time() - start_time
+            remaining = RECORD_SECONDS - elapsed
+            
+            cv2.circle(display_frame, (30, 30), 10, (0, 0, 255), -1) 
+            cv2.putText(display_frame, f"REC {remaining:.1f}s", (50, 40), 
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+            
+            if elapsed >= RECORD_SECONDS:
+                print("\n錄影結束")
+                break # 跳出 while
+                
+        # --- Standby ---
+        else:
+            cv2.putText(display_frame, "STANDBY - Press 'r' to Record", (20, 40), 
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            cv2.putText(display_frame, "Press 'q' to Quit", (20, 80), 
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
+            
+            if key == ord('r'):
+                print("\n錄影中...")
+                recording = True
+                start_time = time.time()
+                frames_count = 0 
+                raw_frames = [] 
 
-        # ---- 影像處理區塊 (CPU bound) ----
-        processed_frame = process_frame(
-            frame,
-            corrector,
-            moire_reducer,
-            brightness_corrector,
-            smoother,
-            sharpener,
-            edge_smoother,
-        )
-        # RIFE, pygame吃RGB，OpenCV 是BGR,這裡轉RGB。
-        processed_frame_RGB = cv2.cvtColor(processed_frame, cv2.COLOR_BGR2RGB)
-        # --------------------------------
-        
-        try:
-            proc_queue.put(processed_frame_RGB, block=False)
-        except queue.Full:
-            try:
-                proc_queue.get_nowait()
-                proc_queue.put(processed_frame_RGB, block=False)
-            except queue.Empty:
-                pass
+            if key == ord('q'):
+                print("\nAbort... ")
+                raw_frames = [] # 確保清空
+                break
+
+        cv2.imshow('Camera Preview', display_frame)
 
     cap.release()
-    print("[Thread 1] Capture stopped.")
+    cv2.destroyAllWindows()
     
-# ==========================================
-# 2. Interpolation Thread: RIFE  (GPU bound)
-# ==========================================
-def interpolation_thread():
-    print("[Thread 3] Loading RIFE Model...")
+    # 計算實際 FPS
+    total_time = time.time() - start_time if recording else 0
+    recorded_fps = frames_count / total_time if total_time > 0 else actual_fps
     
+    return raw_frames, recorded_fps
+
+# ==========================================
+# 2. 後處理階段 (自動產生檔名)
+# ==========================================
+def post_processing_phase(raw_frames, src_fps):
+    if len(raw_frames) < 2:
+        return
+
+    # --- 產生檔名 (ex: result_20251209_163055.mp4) ---
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename_raw = f"raw_{timestamp}.mp4"          # 原始檔名
+    filename_enhanced = f"enhanced_{timestamp}.mp4" # 優化檔名
+    filename_compare = f"compare_{timestamp}.mp4" # 比較影片檔名
+    
+    # 儲存原始影片
+    save_raw_video(raw_frames, src_fps, filename_raw)
+
+    print("------------------------------------------------")
+    print(f"[Phase 2] 開始處理: {filename_enhanced}")
+    print("------------------------------------------------")
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
-    # 載入模型
+    # Init Models
     model = Model()
     model.load_model("train_log", -1)
     model.eval()
     model.device()
+
+    h, w = raw_frames[0].shape[:2]
+    corrector = LensCorrector(width=w, height=h)
+    moire_reducer = MoireReducerYCbCr(
+        enable_notch=MOIRE_ENABLE_NOTCH,
+        update_interval=MOIRE_UPDATE_INTERVAL,
+        keep_center_radius=MOIRE_KEEP_CENTER_RADIUS,
+        top_k=MOIRE_TOP_K,
+        notch_sigma=MOIRE_NOTCH_SIGMA,
+        peak_thresh_percentile=MOIRE_PEAK_THRESH_PERCENTILE,
+        chroma_blur_ksize=MOIRE_CHROMA_BLUR_KSIZE,
+        enable_chroma_blend=True,
+        chroma_blend=CHROMA_BLEND,
+    )
+    smoother = GainSmoother(alpha=SMOOTH_ALPHA, max_step=SMOOTH_MAX_STEP)
+    brightness_corrector = BrightnessCorrector()
+    sharpener = UnsharpMask_Sharpener()
+    edge_smoother = GuidedFilterSmoother(radius=6, eps=1.5e-3, guidance_mode="luma")
+
+    # --- Video Writers  ---
+    target_fps = src_fps * 2 # 目標高幀率
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v') 
     
-    print("[Thread 3] Model Loaded. RIFE Inference started.")
+    # Writer 1: 純優化版 (正常寬度)
+    writer_enhance = cv2.VideoWriter(filename_enhanced, fourcc, target_fps, (w, h))
     
-    prev_frame = None
-    h, w = [480,640]
-    while not stop_flag:
-        try:
-            curr_frame = proc_queue.get(timeout=1)
-        except queue.Empty:
-            continue
+    # Writer 2: 比較版 (兩倍寬度)
+    # 解析度設定是 (寬, 高)，所以寬度乘以 2
+    writer_compare = cv2.VideoWriter(filename_compare, fourcc, target_fps, (w * 2, h))
 
-        if prev_frame is None:
-            prev_frame = curr_frame
-            continue
+    # --- 預處理第一張 ---
+    prev_raw = raw_frames[0] # 這裡需要明確保留原始的 prev frame
+    prev_enhanced_bgr = process_single_frame_enhance(
+        prev_raw, corrector, moire_reducer, brightness_corrector, 
+        smoother, sharpener, edge_smoother
+    )
+    prev_img_rgb = cv2.cvtColor(prev_enhanced_bgr, cv2.COLOR_BGR2RGB)
+    
+    # 寫入第一張到 enhance 版
+    writer_enhance.write(prev_enhanced_bgr)
 
-        # RIFE Inference
-        # 1. Pre-process: Numpy(BGR) -> Tensor(0-1)
+    # 寫入第一張到 compare 版 (左: Raw Frame 0, 右: Enhanced Frame 0)
+    # 使用 np.hstack 水平拼接
+    compare_frame_0 = np.hstack([prev_raw, prev_enhanced_bgr])
+    writer_compare.write(compare_frame_0)
 
-        t1 = torch.from_numpy(prev_frame.transpose(2,0,1)).float().unsqueeze(0).to(device) / 255.
-        t2 = torch.from_numpy(curr_frame.transpose(2,0,1)).float().unsqueeze(0).to(device) / 255.
+    total_frames = len(raw_frames)
+    
+    # --- 主處理迴圈 ---
+    for i in range(1, total_frames):
+        # 取得當前的原始 Frame
+        curr_raw = raw_frames[i]
+        
+        # A. 影像強化 (CPU)
+        curr_enhanced_bgr = process_single_frame_enhance(
+            curr_raw, corrector, moire_reducer, brightness_corrector, 
+            smoother, sharpener, edge_smoother
+        )
+        curr_img_rgb = cv2.cvtColor(curr_enhanced_bgr, cv2.COLOR_BGR2RGB)
 
-        # 2. Inference
+        # B. RIFE 插偵 (GPU)
+        img0 = torch.from_numpy(prev_img_rgb.transpose(2, 0, 1)).to(device, non_blocking=True).unsqueeze(0).float() / 255.
+        img1 = torch.from_numpy(curr_img_rgb.transpose(2, 0, 1)).to(device, non_blocking=True).unsqueeze(0).float() / 255.
         with torch.no_grad():
-            mid_tensor = model.inference(t1, t2)
-            # Post-process: Tensor -> Numpy (RGB)
-            mid_frame = (mid_tensor[0].cpu().numpy().transpose(1,2,0) * 255).astype(np.uint8)
+            mid_tensor = model.inference(img0, img1)
+        mid_frame_rgb = (mid_tensor[0].cpu().numpy().transpose(1, 2, 0) * 255).astype(np.uint8)
+        mid_frame_bgr = cv2.cvtColor(mid_frame_rgb, cv2.COLOR_RGB2BGR)
 
-        # ==== 準備顯示用的畫面 ====
-        # --- 第一幀 (T=0.0) ---
-        # 左邊：Frame A, 右邊：Frame A (對齊起點)
-        frame_step_1 = np.zeros((h, w*2, 3), dtype=np.uint8)
-        frame_step_1[:, :w] = prev_frame
-        frame_step_1[:, w:] = prev_frame 
+        # --- C. 寫入影片  ---
+        
+        # 時間點 T.5 (插補幀)
+        # Enhance版: 寫入中間幀
+        writer_enhance.write(mid_frame_bgr)
+        # Compare版: 左邊維持「上一張」Raw，右邊顯示「中間」插補幀
+        compare_mid = np.hstack([prev_raw, mid_frame_bgr])
+        writer_compare.write(compare_mid)
 
-        # --- 第二幀 (T=0.5) ---
-        # 左邊：Frame A (保持不動), 右邊：Mid
-        frame_step_2 = np.zeros((h, w*2, 3), dtype=np.uint8)
-        frame_step_2[:, :w] = prev_frame # 左邊未更新
-        frame_step_2[:, w:] = mid_frame  # 右邊為插偵結果
-        # 將這兩張圖打包成一個 List 放進 Queue
-        packet = [frame_step_1, frame_step_2]
+        # 時間點 T.0 (當前幀)
+        # Enhance版: 寫入當前優化幀
+        writer_enhance.write(curr_enhanced_bgr)
+        # Compare版: 左邊更新為「當前」Raw，右邊顯示「當前」優化幀
+        compare_curr = np.hstack([curr_raw, curr_enhanced_bgr])
+        writer_compare.write(compare_curr)
 
-        # 更新 prev
-        prev_frame = curr_frame
+        # --- D. 更新狀態 ---
+        prev_img_rgb = curr_img_rgb
+        # 重要：更新 prev_raw，供下一次迴圈的 T.5 時間點使用
+        prev_raw = curr_raw 
 
-        # 放入 Display Queue
-        try:
-            disp_queue.put(packet, block=False)
-        except queue.Full:
-            try:
-                disp_queue.get_nowait()
-                disp_queue.put(packet, block=False)
-            except queue.Empty:
-                pass
+        # Progress
+        if i % 5 == 0 or i == total_frames - 1:
+            progress = (i / (total_frames - 1)) * 100
+            sys.stdout.write(f"\r[Processing] {progress:.1f}% Complete...")
+            sys.stdout.flush()
+
+    # 釋放所有 Writer
+    writer_enhance.release()
+    writer_compare.release()
+    print(f"\n[Done] 全部完成！")
+    print(f"       已儲存: {filename_raw}, {filename_enhanced}, {filename_compare}")
+    print(">>> 準備回到錄影模式...\n")
+    time.sleep(2)
 
 # ==========================================
-# Main Thread: Pygame 顯示迴圈
+# 主程式 (循環結構)
 # ==========================================
-def main():
-    global stop_flag
-
+if __name__ == "__main__":
+    
+    print("Initializing")
     while True:
         cap = cv2.VideoCapture(0)
         if not cap.isOpened():
@@ -201,123 +278,14 @@ def main():
             time.sleep(1)
         else:
             break
-
-
-    # 1. 啟動子執行緒
-    threads = [
-        threading.Thread(target=capture_thread, daemon=True),
-        #threading.Thread(target=process_thread, daemon=True),
-        threading.Thread(target=interpolation_thread, daemon=True),
-    ]
-    for t in threads:
-        t.start()
-
-    # 2. 初始化 Pygame
-    pygame.init()
-    
-    print("Waiting for first frame...")
-    first_packet = disp_queue.get() 
-    first_frame = first_packet[0] 
-    h, w_total, _ = first_frame.shape
-    
-    win = pygame.display.set_mode((w_total, h))
-    pygame.display.set_caption("Adaptive Pacing RIFE")
-    clock = pygame.time.Clock()
-
-    # ==========================================
-    # 幀率平滑控制變數
-    # ==========================================
-    current_packet = first_packet # 當前持有的一組 [Frame A, Frame B]
-    packet_idx = 0                # 目前播到這組的第幾張 (0 或 1)
-    
-    last_packet_arrival_time = time.time() # 上一次從 Queue 拿到資料的時間
-    last_frame_switch_time = time.time()   # 上一次畫面切換的時間
-    
-    # 用來計算移動平均的 Buffer (存最近 5 次的間隔)
-    arrival_intervals = collections.deque(maxlen=5) 
-    
-    # 預設每張圖停留時間 (假設 GPU 跑 30fps = 33ms 一組, 每張圖停留 16.5ms)
-    estimated_frame_duration = 0.0165 
-
-    # 用來顯示畫面的 Surface
-    current_surface = pygame.surfarray.make_surface(current_packet[0].swapaxes(0,1))
-
-    try:
-        while not stop_flag:
-            now = time.time()
-            
-            # ==========================================
-            # 策略 1: 檢查是否有「更新」的 Packet
-            # 如果 Queue 有貨，代表 GPU 算好了，我們必須立刻跟上，不能因為 Delay 而產生延遲
-            # ==========================================
-            try:
-                # 嘗試拿新資料
-                new_packet = disp_queue.get_nowait()
-                
-                # --- 統計與計算平滑時間 ---
-                dt = now - last_packet_arrival_time
-                last_packet_arrival_time = now
-                
-                # 過濾極端值 (例如程式剛啟動 dt 會很大)
-                if dt < 1.0: 
-                    arrival_intervals.append(dt)
-                
-                # 計算平均生成間隔 (Inference Interval)
-                if len(arrival_intervals) > 0:
-                    avg_interval = sum(arrival_intervals) / len(arrival_intervals)
-                    # 我們一組有 2 張圖，所以每張圖顯示時間應為間隔的一半
-                    # 乘上 0.9 是一個「稍微快一點」的係數，避免緩衝區堆積
-                    estimated_frame_duration = (avg_interval / 2) * 0.9
-                
-                # --- 更新當前播放內容 ---
-                current_packet = new_packet
-                packet_idx = 0 # 重置為第一張 (Frame A)
-                
-                # 強制立即更新畫面 (減少延遲)
-                current_surface = pygame.surfarray.make_surface(current_packet[0].swapaxes(0,1))
-                last_frame_switch_time = now
-                
-            except queue.Empty:
-                # ==========================================
-                # 策略 2: Queue 沒貨，執行平滑播放邏輯
-                # 檢查是否該切換到同一組的第 2 張圖 (Mid Frame)
-                # ==========================================
-                if packet_idx == 0:
-                    # 如果距離上次更新已經過了「預估時間」
-                    if (now - last_frame_switch_time) >= estimated_frame_duration:
-                        # 切換到 Frame B (Mid)
-                        packet_idx = 1
-                        current_surface = pygame.surfarray.make_surface(current_packet[1].swapaxes(0,1))
-                        last_frame_switch_time = now
-                
-                # 如果 packet_idx == 1，代表這組播完了，
-                # 但 Queue 還是空的 (GPU 變慢了)，我們只能繼續顯示這張圖等待...
-                pass
-
-            # ==========================================
-            # 繪圖與 Pygame 更新
-            # ==========================================
-            win.blit(current_surface, (0, 0))
-            pygame.display.update()
-
-            # 避免 CPU 100% 空轉
-            clock.tick(200) 
-
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key == pygame.K_q):
-                    stop_flag = True
-
-    except KeyboardInterrupt:
-        stop_flag = True
-    finally:
-        print("Stopping...")
-        stop_flag = True
-        for t in threads:
-            t.join(timeout=1.0)
-        cap = cv2.VideoCapture(0)
-        cap.release()
-        pygame.quit()
-        print("Done.")
-
-if __name__ == "__main__":
-    main()
+        
+    while True:
+        # 錄影階段
+        frames, recorded_fps = capture_phase_interactive()
+        
+        if len(frames) > 0:
+            # 有資料 -> 進入後處理
+            post_processing_phase(frames, recorded_fps)
+        else:
+            #  待機時按 Q -> 沒資料 -> 結束程式
+            break
