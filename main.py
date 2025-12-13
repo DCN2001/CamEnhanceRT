@@ -1,4 +1,5 @@
 import cv2
+import time
 from lens_corrector import LensCorrector
 from brightness import BrightnessCorrector
 from sharpen import UnsharpMask_Sharpener
@@ -12,6 +13,8 @@ os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 
 
 def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoother, sharpener, edge_smoother):
+
+    
     # Edge-aware smoothing 
     frame = edge_smoother.process(frame)
     # Moire reduceer
@@ -19,13 +22,14 @@ def process_frame(frame, corrector, moire_reducer, brightness_corrector, smoothe
     # Correction
     frame = corrector.process(frame)
     # White balance
-    wb_raw = compute_grayworld_gains(frame)
-    wb_smooth = smoother.update_wb(wb_raw)
-    frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
+    #wb_raw = compute_grayworld_gains(frame)
+    #wb_smooth = smoother.update_wb(wb_raw)
+    #frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
-    # frame = brightness_corrector.process(frame)
+    #frame = brightness_corrector.process(frame)
     # Sharpening
     frame = sharpener.process(frame)
+    
     return frame
 
 #---------------------------------------------------------------------------------------------------------------------------------
@@ -67,20 +71,35 @@ def main():
         ret, frame = cap.read()
         if not ret: break
 
-        processed_frame = process_frame(
-            frame,
-            corrector,
-            moire_reducer,
-            brightness_corrector,
-            smoother,
-            sharpener,
-            edge_smoother
-        )
 
-        cv2.imshow('Original', frame)
-        cv2.imshow('Processed', processed_frame)
+        display_frame = corrector.process(frame.copy())
+        cv2.imshow('Original', display_frame)
+
+
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+        # 處理按鍵事件
         key = cv2.waitKey(1) & 0xFF
+
+        # 'r' 鍵: 開始錄影
+        '''
+        if key == ord('r'):
+            if not is_recording:
+                is_recording = True
+                recording_start_time = time.time()
+                recorded_frames = []
+                print(f"🔴 開始擷取原始 Frame... 預計錄製 {RECORDING_DURATION} 秒。")
+                '''
         if key == ord('s'):
+            processed_frame = process_frame(
+                frame,
+                corrector,
+                moire_reducer,
+                brightness_corrector,
+                smoother,
+                sharpener,
+                edge_smoother
+            )
             timestamp = int(time.time())
             image_filename = os.path.join(OUTPUT_FOLDER, f"photo_{timestamp}_ori.png")
             # Save as PNG with default compression
@@ -94,6 +113,9 @@ def main():
 
             cv2.imwrite(image_filename, processed_frame)
             print(f"已儲存: {image_filename} (格式: .png)")
+            
+            cv2.imshow('ori', frame)
+            cv2.imshow('Processed', processed_frame)
         elif key == ord('q'):
             break
 
