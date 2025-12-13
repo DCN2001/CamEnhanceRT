@@ -43,11 +43,11 @@ def process_single_frame_enhance(frame, corrector, moire_reducer, brightness_cor
     frame = corrector.process(frame)
 
     # White balance
-    wb_raw = compute_grayworld_gains(frame)
-    wb_smooth = smoother.update_wb(wb_raw)
-    frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
+    #wb_raw = compute_grayworld_gains(frame)
+    #wb_smooth = smoother.update_wb(wb_raw)
+    #frame = apply_channel_gains(frame, wb_smooth, gain_cap=WB_GAIN_CAP)
     # Brightness
-    frame = brightness_corrector.process(frame)
+    #frame = brightness_corrector.process(frame)
     # Sharpening
     frame = sharpener.process(frame)
 
@@ -67,7 +67,7 @@ def capture_phase_interactive():
     w, h = RESOLUTION
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
-    
+    corrector = LensCorrector(width=w, height=h)
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     if actual_fps == 0: actual_fps = 30
 
@@ -86,7 +86,7 @@ def capture_phase_interactive():
         if not ret:
             break
             
-        display_frame = frame.copy()
+        display_frame = corrector.process(frame.copy())
         key = cv2.waitKey(1) & 0xFF
 
         # --- Recording ---
